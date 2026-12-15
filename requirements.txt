@@ -1,2 +1,5 @@
 psycopg2
 argparse
+requests
+contextlib
+pathlib

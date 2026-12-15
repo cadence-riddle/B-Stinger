@@ -1,55 +1,65 @@
-import os
-import sys
-import psycopg2
-import psycopg2.extras
 import argparse
+import os
+from contextlib import closing
+from pathlib import Path
+
+import psycopg2
+from psycopg2.extras import RealDictCursor
 
 QUERY = """
-    SELECT * FROM target_accounts where cashout_method_id = 4 and wallet != '';
+    SELECT id, incident_id, wallet
+    FROM target_accounts
+    WHERE cashout_method_id = 4 AND BTRIM(wallet) <> ''
 """
 
-EMAIL_QUERY = """
-    SELECT * FROM target_accounts t join incidents i on t.incident_id = i.id where i.scammer_email = %s;
+EMAIL_QUERY = QUERY + """
+    AND incident_id IN (
+        SELECT id FROM incidents WHERE scammer_email = ANY(%s)
+    )
 """
-def main():
 
-    #setup argument parser
-    parser = argparse.ArgumentParser()
-    parser.add_argument('-f', '--file', help='path to input txt file', type=str)
-    parser.add_argument('-e', '--email', help='individual email to lookup', type=str)
 
-    #parse arguments
-    args = parser.parse_args()
+def fetch_wallets(dsn, emails=None):
+    if emails == []:
+        return []
 
-    #connect to database
-    conn = psycopg2.connect(dsn=os.getenv('COROBOMAIL_DSN'))
-    cur = conn.cursor()
+    with closing(psycopg2.connect(dsn)) as connection:
+        with connection.cursor(cursor_factory=RealDictCursor) as cursor:
+            if emails is None:
+                cursor.execute(QUERY)
+            else:
+                cursor.execute(EMAIL_QUERY, (emails,))
+            return cursor.fetchall()
 
-    #handle different input cases
-    if args.file:
-        print('Input file detected')
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(
+        description="Retrieve wallet records from Corobomail. With no filter, retrieve all wallets."
+    )
+    filters = parser.add_mutually_exclusive_group()
+    filters.add_argument('-f', '--file', type=Path, help='UTF-8 file with one email per line')
+    filters.add_argument('-e', '--email', help='look up a single email address')
+    args = parser.parse_args(argv)
+
+    emails = None
+    if args.file is not None:
         try:
-            with open(args.file, 'r', encoding='utf-8') as f:
-                for line in f:
+            lines = args.file.read_text(encoding='utf-8').splitlines()
+        except (OSError, UnicodeError) as error:
+            parser.error(f'cannot read email file {args.file}: {error}')
+        emails = [line.strip() for line in lines if line.strip()]
+    elif args.email is not None:
+        email = args.email.strip()
+        if not email:
+            parser.error('--email requires a nonempty address')
+        emails = [email]
 
-        except FileNotFoundError as e:
-            print(f'Error: {e}')
-    elif args.wallet:
-        print('Input email detected')
-        cur.execute(EMAIL_QUERY, args.wallet)
-    else:
-        print('No input detected')
-        cur.execute(QUERY)
+    dsn = os.getenv('COROBOMAIL_DSN')
+    if not dsn and emails != []:
+        parser.error('set the COROBOMAIL_DSN environment variable')
 
-
-    
-
-    
-
-
-    rows = cur.fetchall()
+    rows = fetch_wallets(dsn, emails)
     print(len(rows))
-    return
 
 
 if __name__ == '__main__':
