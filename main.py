@@ -1,10 +1,13 @@
 import argparse
+import json
 import os
 from contextlib import closing
 from pathlib import Path
 
 import psycopg2
 from psycopg2.extras import RealDictCursor
+
+from esplora_client import enrich_wallets
 
 QUERY = """
     SELECT id, incident_id, wallet
@@ -34,7 +37,7 @@ def fetch_wallets(dsn, emails=None):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(
-        description="Retrieve wallet records from Corobomail. With no filter, retrieve all wallets."
+        description="Look up Corobomail wallets in Esplora and print results as JSON Lines."
     )
     filters = parser.add_mutually_exclusive_group()
     filters.add_argument('-f', '--file', type=Path, help='UTF-8 file with one email per line')
@@ -59,7 +62,8 @@ def main(argv=None):
         parser.error('set the COROBOMAIL_DSN environment variable')
 
     rows = fetch_wallets(dsn, emails)
-    print(len(rows))
+    for result in enrich_wallets(rows):
+        print(json.dumps(result))
 
 
 if __name__ == '__main__':

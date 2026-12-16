@@ -1,5 +1,2 @@
-psycopg2
-argparse
-requests
-contextlib
-pathlib
+psycopg2-binary
+truststore
