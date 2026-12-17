@@ -38,12 +38,11 @@ def fetch_wallets(dsn, emails=None):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(
-        description="Look up Corobomail wallets in Esplora and print results as JSON Lines."
+        description="Look up Corobomail wallets in Esplora and print one evidence node per address."
     )
     filters = parser.add_mutually_exclusive_group()
     filters.add_argument('-f', '--file', type=Path, help='UTF-8 file with one email per line')
     filters.add_argument('-e', '--email', help='look up a single email address')
-    parser.add_argument('--graph-nodes', action='store_true', help='emit one evidence node per wallet address')
     args = parser.parse_args(argv)
 
     emails = None
@@ -64,11 +63,8 @@ def main(argv=None):
         parser.error('set the COROBOMAIL_DSN environment variable')
 
     rows = fetch_wallets(dsn, emails)
-    results = enrich_wallets(rows)
-    if args.graph_nodes:
-        results = (node.to_dict() for node in build_nodes(results))
-    for result in results:
-        print(json.dumps(result))
+    for node in build_nodes(enrich_wallets(rows)):
+        print(json.dumps(node.to_dict(), indent=2), end='\n\n')
 
 
 if __name__ == '__main__':
