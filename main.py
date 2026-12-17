@@ -8,6 +8,7 @@ import psycopg2
 from psycopg2.extras import RealDictCursor
 
 from esplora_client import enrich_wallets
+from node import build_nodes
 
 QUERY = """
     SELECT id, incident_id, wallet
@@ -42,6 +43,7 @@ def main(argv=None):
     filters = parser.add_mutually_exclusive_group()
     filters.add_argument('-f', '--file', type=Path, help='UTF-8 file with one email per line')
     filters.add_argument('-e', '--email', help='look up a single email address')
+    parser.add_argument('--graph-nodes', action='store_true', help='emit one evidence node per wallet address')
     args = parser.parse_args(argv)
 
     emails = None
@@ -62,7 +64,10 @@ def main(argv=None):
         parser.error('set the COROBOMAIL_DSN environment variable')
 
     rows = fetch_wallets(dsn, emails)
-    for result in enrich_wallets(rows):
+    results = enrich_wallets(rows)
+    if args.graph_nodes:
+        results = (node.to_dict() for node in build_nodes(results))
+    for result in results:
         print(json.dumps(result))
 
 
