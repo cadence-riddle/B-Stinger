@@ -1,5 +1,4 @@
 import argparse
-import json
 import os
 from contextlib import closing
 from pathlib import Path
@@ -8,6 +7,7 @@ import psycopg2
 from psycopg2.extras import RealDictCursor
 
 from esplora_client import enrich_wallets
+from graph import Graph
 from node import build_nodes
 
 QUERY = """
@@ -38,7 +38,7 @@ def fetch_wallets(dsn, emails=None):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(
-        description="Look up Corobomail wallets in Esplora and print one evidence node per address."
+        description="Look up Corobomail wallets in Esplora and print a directed transaction graph."
     )
     filters = parser.add_mutually_exclusive_group()
     filters.add_argument('-f', '--file', type=Path, help='UTF-8 file with one email per line')
@@ -63,8 +63,11 @@ def main(argv=None):
         parser.error('set the COROBOMAIL_DSN environment variable')
 
     rows = fetch_wallets(dsn, emails)
+    graph = Graph()
     for node in build_nodes(enrich_wallets(rows)):
-        print(json.dumps(node.to_dict(), indent=2), end='\n\n')
+        graph.add_node(node)
+    graph.make_connections()
+    graph.print_graph()
 
 
 if __name__ == '__main__':
